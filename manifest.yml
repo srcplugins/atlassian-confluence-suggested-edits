@@ -1,0 +1,26 @@
+modules:
+  confluence:spaceSettings:
+    - key: suggested-edits
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+      title: Suggested Edits for Confluence
+      route: suggested-edits
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: src/app.tsx
+permissions:
+  scopes:
+    - read:space:confluence
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+  # Every srcplugins app is paid via Atlassian; triggers then need filter.appIsLicensed: true.
+  licensing:
+    enabled: true
