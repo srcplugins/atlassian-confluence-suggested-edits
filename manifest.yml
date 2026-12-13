@@ -1,26 +1,174 @@
 modules:
-  confluence:spaceSettings:
-    - key: suggested-edits
-      resource: main
+  confluence:contextMenu:
+    - key: suggested-edits-menu
+      resource: menu
       render: native
       resolver:
         function: resolver
-      title: Suggested Edits for Confluence
-      route: suggested-edits
+      title: Suggest an edit
+      viewportSize: medium
+  confluence:contentBylineItem:
+    - key: suggested-edits-byline
+      resource: byline
+      render: native
+      resolver:
+        function: resolver
+      title: Suggestions
+      tooltip: Suggested edits to this page
+      viewportSize: large
+  scheduledTrigger:
+    - key: suggested-edits-cleanup
+      function: cleanup
+      interval: day
+    - key: suggested-edits-privacy
+      function: privacy-report
+      interval: week
   function:
     - key: resolver
       handler: index.handler
+    - key: cleanup
+      handler: index.cleanup
+      timeoutSeconds: 300
+    - key: privacy-report
+      handler: index.privacyReport
+      timeoutSeconds: 900
 resources:
-  - key: main
-    path: src/app.tsx
+  - key: menu
+    path: src/menu.tsx
+  - key: byline
+    path: src/byline.tsx
 permissions:
   scopes:
-    - read:space:confluence
+    - read:confluence-user
+    - read:page:confluence
+    - report:personal-data
+    - storage:app
+    - write:page:confluence
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/f15cd4dc-be02-440c-a5be-7e88d545b1a5
   runtime:
     name: nodejs24.x
     memoryMB: 256
-  # Every srcplugins app is paid via Atlassian; triggers then need filter.appIsLicensed: true.
+  # Every srcplugins app is paid via Atlassian. The two scheduled triggers are housekeeping
+  # (retention and the privacy report), so they run with or without a license.
   licensing:
     enabled: true
+  storage:
+    entities:
+      - name: suggestion
+        attributes:
+          id:
+            type: string
+          pageId:
+            type: string
+          # Nothing reads or writes spaceId. Forge refuses a deploy that removes a deployed
+          # attribute (ENTITY_VALIDATION_ERROR, measured 2026-11-23), so it stays declared.
+          spaceId:
+            type: string
+          status:
+            type: string
+          proposer:
+            type: string
+          createdAt:
+            type: string
+          baseVersion:
+            type: integer
+          selected:
+            type: string
+          before:
+            type: string
+          after:
+            type: string
+          occurrence:
+            type: integer
+          occurrenceCount:
+            type: integer
+          blockIndex:
+            type: integer
+          contextMatches:
+            type: integer
+          manual:
+            type: string
+          replacement:
+            type: string
+          reason:
+            type: string
+          decidedBy:
+            type: string
+          decidedAt:
+            type: string
+          note:
+            type: string
+          appliedVersion:
+            type: integer
+          claimPreview:
+            type: string
+          claimReviewer:
+            type: string
+          claimVersion:
+            type: integer
+          claimAt:
+            type: string
+          expiresAt:
+            type: string
+          rev:
+            type: integer
+        indexes:
+          - name: by-page-status
+            partition:
+              - pageId
+              - status
+            range:
+              - createdAt
+          - name: by-page-proposer
+            partition:
+              - pageId
+              - proposer
+            range:
+              - createdAt
+          - name: by-proposer
+            partition:
+              - proposer
+            range:
+              - createdAt
+          - name: by-decider
+            partition:
+              - decidedBy
+            range:
+              - createdAt
+          - name: by-claim-reviewer
+            partition:
+              - claimReviewer
+            range:
+              - createdAt
+          - name: by-expiry
+            range:
+              - expiresAt
+      - name: preview
+        attributes:
+          id:
+            type: string
+          suggestionId:
+            type: string
+          reviewer:
+            type: string
+          pageId:
+            type: string
+          version:
+            type: integer
+          hash:
+            type: string
+          unpublished:
+            type: boolean
+          expiresAt:
+            type: string
+      - name: account
+        attributes:
+          accountId:
+            type: string
+          since:
+            type: string
+        indexes:
+          - name: by-since
+            range:
+              - since
