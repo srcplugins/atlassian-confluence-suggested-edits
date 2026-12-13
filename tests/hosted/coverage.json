@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "features": [
+    {
+      "id": "SE-01",
+      "behavior": "A view-only user suggests a change to selected text; the editor actions refuse them even when called directly; an editor previews and accepts, writing one version as the editor that names the proposer",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page edit-restricted to the administrator and member; the restricted user's, member's and administrator's saved sessions",
+      "assertion": "The restricted user's locate and submit answers; their popup shows only their own open suggestion with no Preview; preview, decline and accept sent from their signed-in popup are refused and an independent read shows no new version; after the administrator accepts, an independent read shows exactly one new version by the administrator with the message 'Suggested edit by <name> (ref …)' and no change but the selected text",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/service.test.mjs", "tests/boundary.test.mjs"]
+    },
+    {
+      "id": "SE-02",
+      "behavior": "A phrase that appears three times: the proposer picks the second occurrence and only that one changes",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page with the phrase in a paragraph, a list item and a table cell; the member's session",
+      "assertion": "locate reports three occurrences with their context; after the accept an independent read shows only the list item's phrase replaced and nothing else changed",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": [
+        "tests/service.test.mjs",
+        "tests/corpus.test.mjs",
+        "tests/anchor.test.mjs"
+      ]
+    },
+    {
+      "id": "SE-03",
+      "behavior": "Selections the app can't change safely (mixed formatting, a mention, two paragraphs) are kept with their reason for an editor to apply by hand, decline with a note, or for the proposer to withdraw; none is ever written",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page with bold text, a mention and a two-item list; the member's and administrator's sessions",
+      "assertion": "Each submit answers manual with its reason; the administrator sees three manual suggestions without Preview, marks one applied and declines one with a note; the member withdraws the third and sees all three decisions and the note; an independent read shows the page version unchanged",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/service.test.mjs", "tests/anchor.test.mjs"]
+    },
+    {
+      "id": "SE-04",
+      "behavior": "Text in a table cell and text under an inline comment are replaced in place, and every inline comment stays attached",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page with a table and two inline comments added through the REST API",
+      "assertion": "After each accept an independent read shows only the intended text changed and both comment marks covering their text",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/service.test.mjs", "tests/corpus.test.mjs"]
+    },
+    {
+      "id": "SE-05",
+      "behavior": "A page edited elsewhere: unchanged text is still accepted on the new version, text edited away is outdated with no preview, and an edit saved between preview and accept stops the write",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page with three suggestions; journaled administrator edits through the REST API",
+      "assertion": "The popup's states read changed and outdated; the accept on the changed page lands on the newest version; the accept after a later edit is refused and an independent read shows no app version",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/service.test.mjs"]
+    },
+    {
+      "id": "SE-06",
+      "behavior": "Two editors accept the same suggestion at the same moment: exactly one write",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page with one suggestion; the administrator's and member's sessions previewing it",
+      "assertion": "Exactly one accept answers accepted, the other a refusal; an independent read shows exactly one new version with only the selected text changed",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/service.test.mjs"]
+    },
+    {
+      "id": "SE-07",
+      "behavior": "Someone who can no longer view the page learns nothing from the popup",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page; a journaled read restriction added after the restricted user suggested on it",
+      "assertion": "The restricted user's popup answers only \"You can't view this page.\"",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/boundary.test.mjs", "tests/service.test.mjs"]
+    },
+    {
+      "id": "SE-08",
+      "behavior": "Reduced replacement corpus: every replaceable selection on a runbook-shaped page is written with only its text changed, and every other selection is manual and never written",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled runbook page with a heading, formatting, a mention, nested lists, a table, info, expand, excerpt and code macros and a repeated word",
+      "assertion": "Each write, read independently, changes only its intended text; manual selections carry their reasons and add no version; the version count equals the number of replaced selections",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/corpus.test.mjs"]
+    },
+    {
+      "id": "SE-09",
+      "behavior": "Unpublished edits: an accept whose preview showed no warning is refused once someone types in the editor; previewed again, the preview warns that accepting can overwrite those edits",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page with one suggestion; the member's session typing in Confluence's editor without publishing",
+      "assertion": "The first preview answers unpublished false with no warning; once an independent draft read holds the typed text, the accept is refused and an independent read shows no new version; the second preview answers unpublished true and shows the warning, and its accept writes one version changing only the suggested text",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/draft.test.mjs", "tests/ui-byline.test.mjs"]
+    },
+    {
+      "id": "SE-10",
+      "behavior": "The space overview, which Confluence names with the type space and the home page's ID, offers the Suggest an edit form for the home page's text instead of the published-pages warning",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "The fixture space's home page, shown on its overview (never opened in the editor); the member's session",
+      "assertion": "Selecting the home page's text on the overview and choosing Suggest an edit answers locate ok with one occurrence and shows the Replace with field, not the warning; Escape closes the form with nothing sent",
+      "cleanup": "persistent-read-only",
+      "lowerLevelTests": ["tests/boundary.test.mjs"]
+    }
+  ]
+}
