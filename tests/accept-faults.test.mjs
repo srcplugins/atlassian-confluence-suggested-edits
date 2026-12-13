@@ -174,11 +174,7 @@ test('every PUT status: accepted, released with its reason, or unconfirmed; one 
     );
     const r = await w.accept();
     assert.equal(r.ok, false, status);
-    assert.match(
-      r.error,
-      new RegExp(`^${error.replace(/[.()]/g, '\\$&').replace('\\.$', '')}`),
-      status,
-    );
+    assert.ok(r.error.startsWith(error.replace(/\.$/, '')), `${status}: ${r.error}`);
     assert.equal(w.puts().length, 1, status);
     assert.deepEqual(
       [w.stored().status, w.stored().claimPreview],
