@@ -94,6 +94,15 @@
       "assertion": "Selecting the home page's text on the overview and choosing Suggest an edit answers locate ok with one occurrence and shows the Replace with field, not the warning; Escape closes the form with nothing sent",
       "cleanup": "persistent-read-only",
       "lowerLevelTests": ["tests/boundary.test.mjs"]
+    },
+    {
+      "id": "SE-11",
+      "behavior": "A replacement, a reason and a decline note, each typed once with a 40 ms key delay and the page's CPU slowed 30 times, keep every letter: in the field, in storage, in the confirmation and, after the accept, on the page",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page with two sentences; the member suggests three edits, the administrator accepts one and declines the other two",
+      "assertion": "The replacement and note fields hold the whole text and the focus 1.5 seconds after the last key; the suggestion and the note, sent with no pause after the last key, read back whole; the confirmation shows the stored replacement and reason; an independent read shows one new version with only the selected text replaced by the whole replacement; with two notes open, declining the first leaves the second's text, which also shows again after Cancel",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/ui-menu.test.mjs", "tests/ui-byline.test.mjs"]
     }
   ]
 }

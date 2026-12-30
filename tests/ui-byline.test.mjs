@@ -6,6 +6,7 @@ import './support/typescript-loader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mount, ok, refused, deferred, tick } from './support/ui-render.mjs';
+import { hostField } from './support/host-field.mjs';
 
 const id = (n) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
 const item = (n, more = {}) => ({
@@ -737,4 +738,87 @@ test('a refresh refused after the page was hidden removes everything shown befor
   );
   assert.match(ui.text(), /You can't view this page\./);
   assert.deepEqual(ui.all('User'), []);
+});
+
+const notes = (ui) => ui.invokes.filter((i) => i.name === 'decline').map((i) => i.payload);
+
+test('a decline note typed faster than the popup renders is shown and sent whole', async () => {
+  const ui = await mount('byline.tsx', {
+    answer: script([list(true, item(1))], { decline: ok({ status: 'declined' }) }),
+  });
+  await ui.press('Decline');
+  const note = hostField(ui, `note-${id(1)}`);
+  await note.type('Not needed now');
+  note.settle();
+  assert.equal(note.shown(), 'Not needed now');
+  await ui.press('Decline suggestion');
+  assert.deepEqual(notes(ui), [{ suggestionId: id(1), note: 'Not needed now' }]);
+});
+
+test('Decline suggestion pressed before the last key is rendered sends the note the field shows', async () => {
+  const ui = await mount('byline.tsx', {
+    answer: script([list(true, item(1))], { decline: ok({ status: 'declined' }) }),
+  });
+  await ui.press('Decline');
+  const note = hostField(ui, `note-${id(1)}`);
+  await note.type('Not no');
+  // The page's button still holds this render's handler.
+  const { onClick } = ui.button('Decline suggestion').node.props;
+  note.press('w');
+  onClick();
+  await tick();
+  assert.deepEqual(notes(ui), [{ suggestionId: id(1), note: 'Not now' }]);
+});
+
+test('a note stays through a refused decline, Refresh, and Cancel then Decline', async () => {
+  const ui = await mount('byline.tsx', {
+    answer: script([list(true, item(1))], {
+      decline: refused('This suggestion is no longer open.'),
+    }),
+  });
+  await ui.press('Decline');
+  const note = hostField(ui, `note-${id(1)}`);
+  await note.type('Not');
+  await ui.press('Decline suggestion');
+  await ui.press('Refresh');
+  note.settle();
+  assert.equal(note.shown(), 'Not');
+  await note.type(' now');
+  await ui.press('Cancel');
+  note.settle();
+  assert.equal(note.shown(), null, 'the note is closed');
+  await ui.press('Decline');
+  note.settle();
+  assert.equal(note.shown(), 'Not now');
+  await note.type(', later');
+  await ui.press('Decline suggestion');
+  assert.deepEqual(
+    notes(ui).map((n) => n.note),
+    ['Not', 'Not now, later'],
+  );
+});
+
+test('each suggestion has its own note, also when another one leaves the list', async () => {
+  const ui = await mount('byline.tsx', {
+    answer: script([list(true, item(1), item(2)), list(true, item(2))], {
+      decline: ok({ status: 'declined' }),
+    }),
+  });
+  await ui.press('Decline');
+  await ui.press('Decline');
+  const first = hostField(ui, `note-${id(1)}`);
+  const second = hostField(ui, `note-${id(2)}`);
+  await first.type('Wrong date');
+  assert.equal(second.shown(), '');
+  await second.type('Wrong team');
+  await ui.press('Decline suggestion');
+  first.settle();
+  second.settle();
+  assert.equal(first.shown(), null, 'the declined suggestion is gone');
+  assert.equal(second.shown(), 'Wrong team');
+  await ui.press('Decline suggestion');
+  assert.deepEqual(notes(ui), [
+    { suggestionId: id(1), note: 'Wrong date' },
+    { suggestionId: id(2), note: 'Wrong team' },
+  ]);
 });

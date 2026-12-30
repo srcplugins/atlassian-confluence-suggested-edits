@@ -49,8 +49,11 @@ function Failure({ message, retry }: { message: string; retry: () => void }) {
 
 function Suggest({ location, done }: { location: Location; done: (manual: string) => void }) {
   const [occurrence, setOccurrence] = useState<number | null>(location.count === 1 ? 0 : null);
-  const [replacement, setReplacement] = useState('');
-  const [reason, setReason] = useState('');
+  // What the two fields show. Suggest edit can be pressed before the last key's render reaches the
+  // page, whose button then still holds the render before it: `send` reads this.
+  const typed = useRef({ replacement: '', reason: '' });
+  // Whether the replacement is the selected text, which is never empty.
+  const [unchanged, setUnchanged] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   // One per dialog: a retry after a lost answer stores the same suggestion, never a second one.
@@ -61,9 +64,10 @@ function Suggest({ location, done }: { location: Location; done: (manual: string
   const only = location.count === 1 ? location.choices[0] : undefined;
   // Why an editor must apply it by hand: the whole selection, or the chosen occurrence.
   const manual = location.manual || choice?.manual || '';
-  const ready = (!repeated || occurrence !== null) && replacement !== location.selected;
+  const chosen = !repeated || occurrence !== null;
   const send = () => {
-    if (!ready || sending) return;
+    const { replacement, reason } = typed.current;
+    if (!chosen || replacement === location.selected || sending) return;
     setSending(true);
     setError('');
     invoke<unknown>('submit', {
@@ -118,11 +122,18 @@ function Suggest({ location, done }: { location: Location; done: (manual: string
       ) : null}
       <Stack space="space.050">
         <Label labelFor="replacement">Replace with</Label>
+        {/*
+          Neither field has a `value`: UI Kit puts one that does back to its last rendered text
+          after each key, until the next render crosses the bridge, so a key pressed meanwhile
+          would lose letters. Both start empty, and only the person typing changes them.
+        */}
         <TextArea
           id="replacement"
-          value={replacement}
           maxLength={2000}
-          onChange={(e) => setReplacement(String(e.target.value ?? ''))}
+          onChange={(e) => {
+            typed.current.replacement = String(e.target.value ?? '');
+            setUnchanged(typed.current.replacement === location.selected);
+          }}
         />
         <Text size="small">Leave it empty to suggest deleting the text.</Text>
       </Stack>
@@ -130,9 +141,10 @@ function Suggest({ location, done }: { location: Location; done: (manual: string
         <Label labelFor="reason">Reason (optional)</Label>
         <TextArea
           id="reason"
-          value={reason}
           maxLength={500}
-          onChange={(e) => setReason(String(e.target.value ?? ''))}
+          onChange={(e) => {
+            typed.current.reason = String(e.target.value ?? '');
+          }}
         />
       </Stack>
       {error ? (
@@ -141,7 +153,12 @@ function Suggest({ location, done }: { location: Location; done: (manual: string
         </SectionMessage>
       ) : null}
       <Inline space="space.100">
-        <LoadingButton appearance="primary" isLoading={sending} isDisabled={!ready} onClick={send}>
+        <LoadingButton
+          appearance="primary"
+          isLoading={sending}
+          isDisabled={!chosen || unchanged}
+          onClick={send}
+        >
           Suggest edit
         </LoadingButton>
         <Button appearance="subtle" onClick={close}>

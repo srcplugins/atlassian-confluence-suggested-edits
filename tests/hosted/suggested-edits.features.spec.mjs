@@ -67,7 +67,7 @@ async function redirectList(page, functionKey, payload) {
 async function declineOpen(page, spaceKey, pageId) {
   // The popup is opened afresh for each one, so no button from a list being reloaded is pressed.
   for (let round = 0; round < 10; round++) {
-    // Listing is a read, so a slow page (suggested-edits#p91b) is opened again once; each decline
+    // Listing is a read, so a slow page is opened again once; each decline
     // is still sent once and only after a fresh list shows the suggestion open.
     const list = await openSuggestions(page, spaceKey, pageId).catch((error) => {
       if (error?.name !== 'TimeoutError') throw error;
@@ -724,4 +724,142 @@ test('SE-10 the space overview offers the form for its home page; closed, nothin
   await expect(member.getByText('Suggestions work on published pages only.')).toBeHidden();
   await member.keyboard.press('Escape');
   await expect(member.getByLabel('Replace with')).toBeHidden();
+});
+
+/**
+ * Types `text` once into an empty field, a 40 ms key delay with the page's CPU slowed 30 times,
+ * then does `next` with no pause and still slowed. A letter lost here is a product bug: never type
+ * it again. `fill()` sets the text in one event and can't show the loss.
+ */
+async function typeFast(page, field, text, next = async () => {}) {
+  await expect(field).toHaveValue('');
+  await field.focus();
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 30 });
+    await field.pressSequentially(text, { delay: 40, timeout: 90_000 });
+    return await next();
+  } finally {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp.detach();
+  }
+}
+
+test('SE-11 typed fast on a slow page, a replacement, a reason and a decline note are kept whole: shown, stored and written', async ({
+  page,
+  pages,
+  calls,
+  pagesRun,
+}) => {
+  const { space } = pagesRun;
+  const member = pages.member;
+  const target = await pagesRun.createPage(
+    'typed fast',
+    '<p>The quarterly report is due on Friday.</p><p>Send it to finance soon.</p>',
+  );
+  const before = await readPage(calls.admin, target.id);
+  const replacement = 'due on Thursday, before noon';
+  const reason = 'The deadline moved again.';
+
+  await openPage(member, space.key, target.id);
+  expect((await openForm(member, { from: 'due on Friday' })).ok).toBe(true);
+  const replaceWith = member.getByLabel('Replace with');
+  const why = member.getByLabel('Reason (optional)');
+  await typeFast(member, replaceWith, replacement);
+  // Long enough for a late render to put older text back.
+  await member.waitForTimeout(1500);
+  await expect(replaceWith).toHaveValue(replacement);
+  await expect(replaceWith).toBeFocused();
+  // Sent with no pause after the reason's last key.
+  const send = member.getByRole('button', { name: 'Suggest edit' });
+  const submit = await answer(
+    member,
+    'submit',
+    () =>
+      typeFast(member, why, reason, async () => {
+        await send.focus();
+        await member.keyboard.press('Enter');
+      }),
+    { timeout: 120_000 },
+  );
+  expect(submit).toMatchObject({ ok: true, value: { manual: '' } });
+  await member.keyboard.press('Escape');
+  const other = await suggest(member, { from: 'to finance', replacement: 'to audit' });
+  expect(other.submit.ok).toBe(true);
+  await member.keyboard.press('Escape');
+  const third = await suggest(member, { from: 'soon', replacement: 'today' });
+  expect(third.submit.ok).toBe(true);
+
+  // Stored whole, and shown to the editor in the confirmation as it is then written.
+  const list = await openSuggestions(page, space.key, target.id);
+  expect(list.value.suggestions.map((s) => [s.id, s.replacement, s.reason])).toEqual([
+    [submit.value.id, replacement, reason],
+    [other.submit.value.id, 'to audit', ''],
+    [third.submit.value.id, 'today', ''],
+  ]);
+  await answer(page, 'preview', () =>
+    page.getByRole('button', { name: 'Accept', exact: true }).first().click(),
+  );
+  await expect(page.getByRole('button', { name: 'Accept and update page' })).toBeVisible();
+  await expect(page.getByText(`“${replacement}”`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Reason: ${reason}`, { exact: true })).toBeVisible();
+  const accepted = await press(page, 'Accept and update page', 'accept');
+  expect(accepted.value).toEqual({ outcome: 'accepted', version: before.version + 1 });
+  const after = await readPage(calls.admin, target.id);
+  expect(
+    unintended(before.doc, after.doc, {
+      block: 'The quarterly report',
+      selected: 'due on Friday',
+      replacement,
+    }),
+  ).toEqual([]);
+
+  // The other two are declined, with both notes open: each keeps its own text, also when the
+  // first one's card leaves the list.
+  await openSuggestions(page, space.key, target.id);
+  const decline = page.getByRole('button', { name: 'Decline', exact: true });
+  const note = page.getByLabel('Note to the person who suggested it (optional)');
+  const confirm = page.getByRole('button', { name: 'Decline suggestion' });
+  await decline.first().click();
+  await expect(note).toBeFocused();
+  await decline.click();
+  await expect(note).toHaveCount(2);
+  await typeFast(page, note.nth(1), 'Finance has its own copy.');
+  await page.waitForTimeout(1500);
+  await expect(note.nth(1)).toHaveValue('Finance has its own copy.');
+  await expect(note.nth(1)).toBeFocused();
+  // Sent with no pause after the last key.
+  const first = await answer(
+    page,
+    'decline',
+    () =>
+      typeFast(page, note.nth(0), 'Finance keeps it.', async () => {
+        await confirm.nth(0).focus();
+        await page.keyboard.press('Enter');
+      }),
+    { timeout: 120_000 },
+  );
+  expect(first).toEqual({ ok: true, value: { status: 'declined' } });
+  await expect(note).toHaveCount(1);
+  await expect(note).toHaveValue('Finance has its own copy.');
+  // Cancel keeps the note for the next Decline.
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(note).toHaveCount(0);
+  await decline.click();
+  await expect(note).toHaveValue('Finance has its own copy.');
+  const second = await press(page, 'Decline suggestion', 'decline');
+  expect(second).toEqual({ ok: true, value: { status: 'declined' } });
+
+  // Read back by the person who suggested them.
+  const mine = await openSuggestions(member, space.key, target.id);
+  expect(
+    Object.fromEntries(
+      mine.value.suggestions.map((s) => [s.id, [s.status, s.replacement, s.reason, s.note]]),
+    ),
+  ).toEqual({
+    [submit.value.id]: ['accepted', replacement, reason, ''],
+    [other.submit.value.id]: ['declined', 'to audit', '', 'Finance keeps it.'],
+    [third.submit.value.id]: ['declined', 'today', '', 'Finance has its own copy.'],
+  });
+  await expect(member.getByText('Note: Finance keeps it.', { exact: true })).toBeVisible();
 });

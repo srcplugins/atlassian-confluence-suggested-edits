@@ -158,6 +158,13 @@ test('the draft comparison ignores only how text is split and how marks are orde
   const br = { type: 'hardBreak' };
   assert.equal(same(d(p(t('a'), br, t('b'))), d(p(t('ab'), br))), false);
   assert.equal(same(d(p(t('a'), br, t('b'))), d(p(t('a'), br, t('b')))), true);
+  // The editor's draft gives inline nodes a `localId` the published body lacks: no edit.
+  const mention = (attrs) => ({ type: 'mention', attrs: { id: 'u1', text: '@Ada', ...attrs } });
+  assert.equal(
+    same(d(p(t('see '), mention({ localId: 'f00d' }))), d(p(t('see '), mention()))),
+    true,
+  );
+  assert.equal(same(d(p(t('see '), mention({ id: 'u2' }))), d(p(t('see '), mention()))), false);
   assert.equal(anchor.sameDocument('not adf', 'also not adf'), false);
 });
 
