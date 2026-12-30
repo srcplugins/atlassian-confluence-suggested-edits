@@ -352,9 +352,24 @@ export function createStore({
   return {
     register,
     swap,
+    /**
+     * Stores a new suggestion, never over another: a first try still under way when its retry was
+     * stored would otherwise replace it. Returns the one already stored under the ID, if any (this
+     * very one when only the answer was lost).
+     */
     async create(suggestion: Suggestion) {
       await register(suggestion.proposer);
-      await stored(() => suggestions().set(suggestion.id, storedForm(suggestion) as Suggestion));
+      try {
+        await suggestions().set(suggestion.id, storedForm(suggestion) as Suggestion, {
+          keyPolicy: 'FAIL_IF_EXISTS',
+        });
+        return undefined;
+      } catch {
+        // A key already there and an outage look alike here: the record says which.
+        const kept = readSuggestion(await stored(() => suggestions().get(suggestion.id)));
+        if (!kept) throw new StorageUnavailable();
+        return kept;
+      }
     },
     get: async (id: string) => readSuggestion(await stored(() => suggestions().get(id))),
     /** The page's open suggestions, oldest first, up to `limit` (at most 100). */

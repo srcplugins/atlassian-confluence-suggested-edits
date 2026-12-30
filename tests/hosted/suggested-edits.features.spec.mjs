@@ -60,6 +60,68 @@ async function redirectList(page, functionKey, payload) {
   await page.route('**/gateway/api/graphql**', handler);
 }
 
+/** Lets the page's next `submit` reach the app and be answered, then drops the answer. */
+async function loseSubmit(page) {
+  let used = false;
+  /** @param {any} route */
+  const handler = async (route) => {
+    let name;
+    try {
+      name = route.request().postDataJSON()?.variables?.input?.payload?.call?.functionKey;
+    } catch {
+      return route.fallback();
+    }
+    if (used || name !== 'submit') return route.fallback();
+    used = true;
+    await route.fetch();
+    await route.abort('connectionreset');
+  };
+  await page.route('**/gateway/api/graphql**', handler);
+  return () => page.unroute('**/gateway/api/graphql**', handler);
+}
+
+/**
+ * Presses with `send`, and sends that `submit` together with a copy that suggests `other`: the
+ * same key, at the same moment. Resolves with each one's replacement and answer.
+ */
+async function sendTwice(page, other, send) {
+  /** @type {(value: { replacement: string, answer: any }[]) => void} */
+  let done = () => {};
+  /** @type {Promise<{ replacement: string, answer: any }[]>} */
+  const sent = new Promise((resolve) => (done = resolve));
+  /** @param {any} route */
+  const handler = async (route) => {
+    let data;
+    try {
+      data = route.request().postDataJSON();
+    } catch {
+      return route.fallback();
+    }
+    const call = data?.variables?.input?.payload?.call;
+    if (call?.functionKey !== 'submit') return route.fallback();
+    const mine = call.payload.replacement;
+    const copy = structuredClone(data);
+    copy.variables.input.payload.call.payload.replacement = other;
+    const responses = await Promise.all([
+      route.fetch(),
+      route.fetch({ postData: JSON.stringify(copy) }),
+    ]);
+    const answers = await Promise.all(
+      responses.map(async (r) => (await r.json())?.data?.invokeExtension?.response?.body),
+    );
+    await route.fulfill({ response: responses[0] });
+    done([
+      { replacement: mine, answer: answers[0] },
+      { replacement: other, answer: answers[1] },
+    ]);
+  };
+  await page.route('**/gateway/api/graphql**', handler);
+  await send();
+  const result = await sent;
+  await page.unroute('**/gateway/api/graphql**', handler);
+  return result;
+}
+
 /**
  * Declines, as the administrator, every open suggestion on the page, so no journey leaves one in
  * the development installation's storage for the 180 days an open suggestion is kept.
@@ -862,4 +924,61 @@ test('SE-11 typed fast on a slow page, a replacement, a reason and a decline not
     [third.submit.value.id]: ['declined', 'today', '', 'Finance has its own copy.'],
   });
   await expect(member.getByText('Note: Finance keeps it.', { exact: true })).toBeVisible();
+});
+
+test('SE-12 a submit whose answer is lost: sent again unchanged it is the first suggestion, sent again changed it is refused and says so', async ({
+  page,
+  pages,
+  pagesRun,
+}) => {
+  const { space } = pagesRun;
+  const member = pages.member;
+  const target = await pagesRun.createPage(
+    'answer lost',
+    '<p>The quarterly report is due on Friday.</p>',
+  );
+  await openPage(member, space.key, target.id);
+  expect((await openForm(member, { from: 'due on Friday' })).ok).toBe(true);
+  const replaceWith = member.getByLabel('Replace with');
+  const send = () => press(member, 'Suggest edit', 'submit');
+  await replaceWith.fill('due on Monday');
+  const restore = await loseSubmit(member);
+  await member.getByRole('button', { name: 'Suggest edit', exact: true }).click();
+  await expect(member.getByText('Connection failed. Try again.')).toBeVisible({ timeout: 45_000 });
+  await restore();
+
+  // Changed: refused, with what to do, and the dialog keeps the new text.
+  await replaceWith.fill('due on Tuesday');
+  const already =
+    "An earlier version of this suggestion was already sent. To change it, withdraw it under Suggestions if it's still open, then suggest the edit again.";
+  expect(await send()).toEqual({ ok: false, error: already });
+  await expect(member.getByText(already)).toBeVisible();
+  await expect(replaceWith).toHaveValue('due on Tuesday');
+
+  // As first written: the first suggestion, and the only one.
+  await replaceWith.fill('due on Monday');
+  const again = await send();
+  expect(again).toMatchObject({ ok: true, value: { manual: '' } });
+  await expect(member.getByText('Suggestion sent')).toBeVisible();
+  const list = await openSuggestions(page, space.key, target.id);
+  expect(list.value.suggestions.map((s) => [s.id, s.replacement])).toEqual([
+    [again.value.id, 'due on Monday'],
+  ]);
+  await declineOpen(page, space.key, target.id);
+
+  // Two versions under one key at the same moment: one is stored, the other refused.
+  await openPage(member, space.key, target.id);
+  expect((await openForm(member, { from: 'quarterly' })).ok).toBe(true);
+  await replaceWith.fill('monthly');
+  const both = await sendTwice(member, 'yearly', () =>
+    member.getByRole('button', { name: 'Suggest edit', exact: true }).click(),
+  );
+  expect(both.map((r) => r.answer.ok).sort()).toEqual([false, true]);
+  expect(both.find((r) => !r.answer.ok)?.answer.error).toBe(already);
+  const stored = both.find((r) => r.answer.ok);
+  const now = await openSuggestions(page, space.key, target.id);
+  expect(
+    now.value.suggestions.filter((s) => s.status === 'open').map((s) => [s.id, s.replacement]),
+  ).toEqual([[stored?.answer.value.id, stored?.replacement]]);
+  await declineOpen(page, space.key, target.id);
 });

@@ -230,6 +230,7 @@ test('a repeat within 10 seconds returns the first; anything else is a new sugge
   for (const [name, args] of [
     ['another occurrence', ['aa', { occurrence: 2 }]],
     ['another replacement', ['aa', { replacement: 'c' }]],
+    ['another reason', ['aa', { reason: 'Clearer' }]],
     ['another selection', ['Friday', {}]],
   ])
     assert.notEqual((await send(...args)).value.id, first, name);

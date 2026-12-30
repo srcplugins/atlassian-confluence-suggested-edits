@@ -88,7 +88,10 @@ export function memoryEntities({ failing = false, lag = 0 } = {}) {
     return {
       async set(key, value, options) {
         guard('set', name, key);
-        if (options !== undefined) ttls.set(`${name}/${key}`, options.ttl);
+        // Forge refuses the write when the key is there, whatever it holds.
+        if (options?.keyPolicy === 'FAIL_IF_EXISTS' && table(data, name).has(key))
+          throw Error('private key policy failure');
+        if (options?.ttl !== undefined) ttls.set(`${name}/${key}`, options.ttl);
         write(name, key, value);
       },
       async get(key) {

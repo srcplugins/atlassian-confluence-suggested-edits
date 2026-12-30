@@ -49,9 +49,11 @@ function Failure({ message, retry }: { message: string; retry: () => void }) {
 
 function Suggest({ location, done }: { location: Location; done: (manual: string) => void }) {
   const [occurrence, setOccurrence] = useState<number | null>(location.count === 1 ? 0 : null);
-  // What the two fields show. Suggest edit can be pressed before the last key's render reaches the
-  // page, whose button then still holds the render before it: `send` reads this.
-  const typed = useRef({ replacement: '', reason: '' });
+  // What the form shows. Suggest edit can be pressed before the last key's or choice's render
+  // reaches the page, whose button then still holds the render before it: `send` reads this.
+  const typed = useRef({ replacement: '', reason: '', occurrence });
+  // A submit under way; a loading button still accepts presses.
+  const running = useRef(false);
   // Whether the replacement is the selected text, which is never empty.
   const [unchanged, setUnchanged] = useState(false);
   const [sending, setSending] = useState(false);
@@ -66,19 +68,22 @@ function Suggest({ location, done }: { location: Location; done: (manual: string
   const manual = location.manual || choice?.manual || '';
   const chosen = !repeated || occurrence !== null;
   const send = () => {
-    const { replacement, reason } = typed.current;
-    if (!chosen || replacement === location.selected || sending) return;
+    const { replacement, reason, occurrence: place } = typed.current;
+    if (running.current || replacement === location.selected || (repeated && place === null))
+      return;
+    running.current = true;
     setSending(true);
     setError('');
     invoke<unknown>('submit', {
       key,
       count: location.count,
-      occurrence: repeated ? occurrence : 0,
+      occurrence: repeated ? place : 0,
       replacement,
       reason,
     })
       .then((response) => done(readSubmitted(response).manual))
       .catch((e: unknown) => {
+        running.current = false;
         setError(failure(e));
         setSending(false);
       });
@@ -110,7 +115,10 @@ function Suggest({ location, done }: { location: Location; done: (manual: string
                 value: String(i),
                 label: quoted(c.before, location.selected, c.after),
               }))}
-              onChange={(e) => setOccurrence(Number(e.target.value))}
+              onChange={(e) => {
+                typed.current.occurrence = Number(e.target.value);
+                setOccurrence(typed.current.occurrence);
+              }}
             />
           </Box>
         </Stack>
