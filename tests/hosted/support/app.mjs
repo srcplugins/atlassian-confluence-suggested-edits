@@ -53,7 +53,7 @@ export async function answer(page, action, exercise, { timeout = 45_000 } = {}) 
  * Collects the garbage in the tab's renderer. Confluence's viewer reuses one renderer for every
  * page a tab opens, and Chrome left each earlier page's heap uncollected: SE-08's administrator
  * tab grew by about 800 MB per page load, to 2.5 GB, and took the CI runner's 4 GiB memory limit,
- * where the next page load stalled past its timeout (suggested-edits#bs4n). Collected before each
+ * where the next page load stalled past its timeout. Collected before each
  * load, the tab stays under 1 GB.
  */
 async function collectGarbage(page) {
@@ -75,7 +75,7 @@ async function open(page, path) {
   await collectGarbage(page);
   await page.goto(`${confluenceTarget().site}${path}`, { waitUntil: 'domcontentloaded' });
   // The page body, once shown: late in a long journey the CI runner's Confluence took more than
-  // 20 seconds to show it (suggested-edits#p91b).
+  // 20 seconds to show it.
   await page
     .locator('.ak-renderer-document')
     .filter({ visible: true })

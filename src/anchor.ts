@@ -292,7 +292,8 @@ export function onlyChanged(
 /**
  * A copy of an ADF value without what Confluence adds or drops when it saves a body (spec, Proof
  * of concept step 2; measured on drafts too): a table's `__autoSize`, a macro's `_parentId`
- * parameter, a `layout` of "default" (the same as none) and attributes those leave empty; keys
+ * parameter, a `layout` of "default" (the same as none), the `localId` the editor gives inline
+ * nodes such as mentions, and attributes those leave empty; keys
  * and a node's marks in a fixed order; adjacent text nodes with the same marks joined.
  */
 function canonical(value: unknown, name = ''): unknown {
@@ -320,7 +321,12 @@ function canonical(value: unknown, name = ''): unknown {
   const out: Record<string, unknown> = {};
   for (const field of Object.keys(value).sort()) {
     const v = value[field];
-    if (field === '__autoSize' || field === '_parentId' || (field === 'layout' && v === 'default'))
+    if (
+      field === '__autoSize' ||
+      field === '_parentId' ||
+      field === 'localId' ||
+      (field === 'layout' && v === 'default')
+    )
       continue;
     const c = canonical(v, field);
     if (field === 'attrs' && isRecord(c) && !Object.keys(c).length) continue;

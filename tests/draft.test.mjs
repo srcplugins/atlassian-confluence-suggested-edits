@@ -79,7 +79,7 @@ test('unpublished edits started after an unwarned preview: refused, nothing writ
   assert.equal(outcome.outcome, 'accepted');
 });
 
-// Measured 2026-12-07 on development (suggested-edits#nn23): the fixture space's home page, made
+// Measured 2026-12-07 on development: the fixture space's home page, made
 // with the space and never opened in the editor, answers the draft read with 404 "Draft for page with id
 // [N] not found" for the administrator, the member and the restricted user, while the page read
 // answers 200. A page with no draft has no unpublished edits.
@@ -116,7 +116,7 @@ test('a page with no draft at preview whose draft appears before the accept: ref
 
 // The draft read's 404 is also what someone who lost access to the page gets: a missing draft counts
 // only once the page reads again, so access lost between the accept's page read and its draft read
-// is still refused, unwritten and unclaimed (critic pass, suggested-edits#nn23).
+// is still refused, unwritten and unclaimed.
 test('a draft read answering 404 because access was lost: refused, nothing written, open and unclaimed', async () => {
   const { a, id } = await setup();
   a.site.noDraft(pageId);

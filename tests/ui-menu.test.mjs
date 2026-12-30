@@ -5,6 +5,7 @@ import './support/typescript-loader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mount, ok, refused, deferred, tick } from './support/ui-render.mjs';
+import { hostField } from './support/host-field.mjs';
 
 const one = {
   selected: 'due on Friday',
@@ -136,7 +137,11 @@ test('an unchanged replacement is not sent; an empty one (a deletion) is', async
   assert.equal(ui.button('Suggest edit').disabled, true);
   await ui.press('Suggest edit');
   assert.equal(ui.count('submit'), 0);
+  // Typed on, past the selected text, it can be sent again.
+  await ui.type('replacement', 'due on Friday morning');
+  assert.equal(ui.button('Suggest edit').disabled, false);
   await ui.type('replacement', '');
+  assert.equal(ui.button('Suggest edit').disabled, false);
   await ui.press('Suggest edit');
   assert.equal(ui.invokes.at(-1).payload.replacement, '');
 });
@@ -198,5 +203,75 @@ test('a lost connection and an answer of the wrong shape show the connection mes
       ui.messages().map((m) => m.text),
       ['Connection failed. Try again.Try againClose'],
     );
+  }
+});
+
+const submits = (ui) =>
+  ui.invokes
+    .filter((i) => i.name === 'submit')
+    .map(({ payload }) => [payload.replacement, payload.reason]);
+
+test('a replacement and a reason typed faster than the dialog renders are shown and sent whole', async () => {
+  const ui = await mount('menu.tsx', {
+    answer: (name) => (name === 'locate' ? ok(one) : ok({ id, manual: '' })),
+  });
+  const replacement = hostField(ui, 'replacement');
+  const reason = hostField(ui, 'reason');
+  assert.deepEqual([replacement.shown(), reason.shown()], ['', ''], 'both fields start empty');
+  await replacement.type('due on Thursday');
+  await reason.type('The deadline moved.');
+  replacement.settle();
+  reason.settle();
+  assert.equal(replacement.shown(), 'due on Thursday');
+  assert.equal(reason.shown(), 'The deadline moved.');
+  await ui.press('Suggest edit');
+  assert.deepEqual(submits(ui), [['due on Thursday', 'The deadline moved.']]);
+});
+
+test('Suggest edit pressed before the last keys are rendered sends what the fields show', async () => {
+  const ui = await mount('menu.tsx', {
+    answer: (name) => (name === 'locate' ? ok(one) : ok({ id, manual: '' })),
+  });
+  const replacement = hostField(ui, 'replacement');
+  const reason = hostField(ui, 'reason');
+  await replacement.type('due on Frida');
+  await reason.type('Move');
+  // The page's button still holds this render's handler.
+  const { onClick } = ui.button('Suggest edit').node.props;
+  // Now the selected text itself: nothing to suggest.
+  replacement.press('y');
+  onClick();
+  await tick();
+  assert.deepEqual(submits(ui), []);
+  replacement.press('!');
+  reason.press('d');
+  onClick();
+  await tick();
+  assert.deepEqual(submits(ui), [['due on Friday!', 'Moved']]);
+});
+
+test('both fields keep their text when a submit is refused or its answer is lost; the next one sends all of it', async () => {
+  for (const fail of [
+    () => refused('This page has too many open suggestions.'),
+    () => Promise.reject(Error('lost')),
+  ]) {
+    const ui = await mount('menu.tsx', {
+      answer: (name) => (name === 'locate' ? ok(one) : fail()),
+    });
+    const replacement = hostField(ui, 'replacement');
+    const reason = hostField(ui, 'reason');
+    await replacement.type('due on Monday');
+    await reason.type('Moved');
+    await ui.press('Suggest edit');
+    replacement.settle();
+    reason.settle();
+    assert.deepEqual([replacement.shown(), reason.shown()], ['due on Monday', 'Moved']);
+    await replacement.type(' morning');
+    await reason.type(' again');
+    await ui.press('Suggest edit');
+    assert.deepEqual(submits(ui), [
+      ['due on Monday', 'Moved'],
+      ['due on Monday morning', 'Moved again'],
+    ]);
   }
 });

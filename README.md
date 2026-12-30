@@ -13,7 +13,7 @@ Readers can propose replacement wording on a published Confluence page. An edito
 - **Accept a suggestion.** Select **Accept**, then **Accept and update page** to publish the change as you, in one new page version. If the page changed since the suggestion was made, the confirmation says so. If someone has unpublished edits on the page, a warning says so, because accepting can overwrite them. Let that person publish first, then accept again.
 - **Handle text that needs a manual edit.** For selections the app cannot safely replace, edit and publish the page yourself, then select **Applied by hand**. Editors can also decline a suggestion with an optional note. The reader can see the outcome under **Suggestions**.
 
-Supported on published pages in global Confluence Cloud spaces. Each page can have up to 100 open suggestions, including up to 20 from one person. No configuration is required.
+Supported on published pages in global Confluence Cloud spaces. You can also suggest an edit to a space's home page from the space's overview. Each page can have up to 100 open suggestions, including up to 20 from one person. No configuration is required.
 
 ## Changes to Confluence
 
@@ -47,4 +47,4 @@ For questions, bug reports, or feature requests, email **support@srcplugins.com*
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party production dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Apache License 2.0](LICENSE.md). Third-party production dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

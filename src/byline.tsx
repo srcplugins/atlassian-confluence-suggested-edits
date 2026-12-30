@@ -108,8 +108,11 @@ function Item({
   const [busy, setBusy] = useState<Busy>('');
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<PreviewView | null>(null);
-  const [declining, setDeclining] = useState(false);
-  const [note, setNote] = useState('');
+  // What the note field shows, kept while it is closed. Decline suggestion reads this: it can be
+  // pressed before the last key's render reaches the page.
+  const note = useRef('');
+  // While the note is open, the text its field started with.
+  const [declining, setDeclining] = useState<string | null>(null);
   // Confluence refused the app's write: the editor may apply it by hand instead.
   const [refused, setRefused] = useState(false);
   // Accepted: the card offers nothing more while the list is read again.
@@ -283,22 +286,31 @@ function Item({
           </Stack>
         ) : null}
 
-        {declining ? (
+        {declining !== null ? (
           <Stack space="space.050">
             <Label labelFor={`note-${s.id}`}>Note to the person who suggested it (optional)</Label>
+            {/*
+              No `value`: UI Kit would put the field back to its last rendered text after each key,
+              until the next render crosses the bridge, and a key pressed meanwhile would lose
+              letters. `defaultValue` is only the text a newly opened field starts with.
+            */}
             <TextArea
               id={`note-${s.id}`}
               autoFocus
-              value={note}
+              defaultValue={declining}
               maxLength={500}
-              onChange={(e) => setNote(String(e.target.value ?? ''))}
+              onChange={(e) => {
+                note.current = String(e.target.value ?? '');
+              }}
             />
             <Inline space="space.100">
               <LoadingButton
                 appearance="danger"
                 isLoading={loading('decline')}
                 isDisabled={held('decline')}
-                onClick={() => call('decline', { ...id, note }, (r) => (readStatus(r), refresh()))}
+                onClick={() =>
+                  call('decline', { ...id, note: note.current }, (r) => (readStatus(r), refresh()))
+                }
               >
                 Decline suggestion
               </LoadingButton>
@@ -306,7 +318,7 @@ function Item({
                 appearance="subtle"
                 isDisabled={held('')}
                 onClick={() => {
-                  setDeclining(false);
+                  setDeclining(null);
                   setRefocusUntil(answers);
                 }}
               >
@@ -316,7 +328,7 @@ function Item({
           </Stack>
         ) : null}
 
-        {open && !preview && !declining && !done ? (
+        {open && !preview && declining === null && !done ? (
           <Inline space="space.100" shouldWrap>
             {canUpdate && appliable ? (
               <LoadingButton
@@ -354,7 +366,7 @@ function Item({
               <Button
                 autoFocus={focus('decline-open')}
                 isDisabled={held('')}
-                onClick={() => setDeclining(true)}
+                onClick={() => setDeclining(note.current)}
               >
                 Decline
               </Button>

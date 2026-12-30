@@ -193,6 +193,43 @@ test('rejects missing identity, other modules, other content and caller-chosen p
   assert.match(sdk.calls[0].path, /pages\/1001\?/);
 });
 
+test('every entry point refuses content that is not a page or a space overview, before any read', async () => {
+  // Only the exact strings 'page' and 'space' pass: other Confluence types, a missing type, other
+  // spellings and non-strings that would read as an allowed type when converted to text.
+  const refusedTypes = [
+    'blogpost',
+    'whiteboard',
+    'database',
+    'embed',
+    'folder',
+    'attachment',
+    'comment',
+    'Page',
+    'spaces',
+    '',
+    undefined,
+    null,
+    1,
+    ['space'],
+    ['page'],
+    { toString: () => 'page' },
+  ];
+  const byline = ['list', 'preview', 'accept', 'check', 'decline', 'withdraw', 'applied'];
+  for (const name of ['locate', 'submit', ...byline]) {
+    const type = byline.includes(name) ? 'confluence:contentBylineItem' : 'confluence:contextMenu';
+    for (const contentType of refusedTypes) {
+      const content = { id: '1001' };
+      if (contentType !== undefined) content.type = contentType;
+      const context = { ...menuContext, extension: { ...menuContext.extension, type, content } };
+      const sdk = confluenceContract({ body: page });
+      const r = await resolvers(sdk)[name]({ context, payload: {} });
+      const label = `${name} ${JSON.stringify(contentType)}`;
+      assert.deepEqual(r, { ok: false, error: 'Suggestions work on published pages only.' }, label);
+      assert.equal(sdk.calls.length, 0, label);
+    }
+  }
+});
+
 const refused = "You can't view this page.";
 test('each failure of the page read is reported as its own outcome, without raw details', async () => {
   for (const [response, expected] of [

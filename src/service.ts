@@ -61,7 +61,7 @@ export function caller(context: unknown): Caller {
     throw new UserError('Sign in to Confluence to suggest edits.');
   // The space overview shows the space's home page and names it by the page's ID with the type
   // "space"; reading it as a page below still refuses anything that isn't a published page.
-  if (!['page', 'space'].includes(String(content.type)) || content.subtype || !isId(content.id))
+  if ((content.type !== 'page' && content.type !== 'space') || content.subtype || !isId(content.id))
     throw new UserError(notPublished);
   const selected = typeof extension.selectedText === 'string' ? extension.selectedText : '';
   return { accountId: context.accountId, pageId: content.id, selected };
