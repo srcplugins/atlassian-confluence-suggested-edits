@@ -275,3 +275,43 @@ test('both fields keep their text when a submit is refused or its answer is lost
     ]);
   }
 });
+
+test('a place chosen just before Suggest edit is the one sent', async () => {
+  let fail = true;
+  const ui = await mount('menu.tsx', {
+    answer: (name) => {
+      if (name === 'locate') return ok(two);
+      return fail ? Promise.reject(Error('lost')) : ok({ id, manual: '' });
+    },
+  });
+  await ui.type('replacement', 'summary');
+  // The first choice of all, its render not on the page yet: that place, not a refusal to send.
+  const choose = (value) => ui.all('RadioGroup')[0].props.onChange({ target: { value } });
+  let { onClick } = ui.button('Suggest edit').node.props;
+  choose('0');
+  onClick();
+  await tick();
+  ({ onClick } = ui.button('Suggest edit').node.props);
+  fail = false;
+  choose('1');
+  onClick();
+  await tick();
+  assert.deepEqual(
+    ui.invokes.filter((i) => i.name === 'submit').map((i) => i.payload.occurrence),
+    [0, 1],
+  );
+});
+
+test('a second press before the first is rendered sends nothing more', async () => {
+  const ui = await mount('menu.tsx', {
+    answer: (name) => (name === 'locate' ? ok(one) : ok({ id, manual: '' })),
+  });
+  const replacement = hostField(ui, 'replacement');
+  await replacement.type('due on Monday');
+  const { onClick } = ui.button('Suggest edit').node.props;
+  onClick();
+  replacement.press('!');
+  onClick();
+  await tick();
+  assert.deepEqual(submits(ui), [['due on Monday', '']]);
+});

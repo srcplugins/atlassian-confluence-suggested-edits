@@ -103,6 +103,15 @@
       "assertion": "The replacement and note fields hold the whole text and the focus 1.5 seconds after the last key; the suggestion and the note, sent with no pause after the last key, read back whole; the confirmation shows the stored replacement and reason; an independent read shows one new version with only the selected text replaced by the whole replacement; with two notes open, declining the first leaves the second's text, which also shows again after Cancel",
       "cleanup": "journal-verified",
       "lowerLevelTests": ["tests/ui-menu.test.mjs", "tests/ui-byline.test.mjs"]
+    },
+    {
+      "id": "SE-12",
+      "behavior": "A submit whose answer is lost was still stored: sent again unchanged it returns that suggestion, sent again with changed text it is refused and says an earlier version was sent; two versions sent at the same moment store one",
+      "suite": "tests/hosted/suggested-edits.features.spec.mjs",
+      "fixture": "Journaled page with one sentence; the member suggests, with the first answer dropped after the app gave it; the administrator lists and declines",
+      "assertion": "The dialog says the connection failed; the changed text is refused with what to do and stays in the field; the first text is answered with a suggestion, which is the only one the administrator's list holds, with the first replacement; of two versions under one key sent together, one is answered with a suggestion, the other refused, and the list holds only the first of these",
+      "cleanup": "journal-verified",
+      "lowerLevelTests": ["tests/service.test.mjs", "tests/ui-menu.test.mjs"]
     }
   ]
 }

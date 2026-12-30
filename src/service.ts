@@ -91,6 +91,8 @@ const text = (value: unknown, max: number, name: string, singleLine = false) => 
 };
 const tooMany = 'This page has too many open suggestions. Ask an editor to review them.';
 const notOpen = 'This suggestion is no longer open.';
+const alreadySent =
+  "An earlier version of this suggestion was already sent. To change it, withdraw it under Suggestions if it's still open, then suggest the edit again.";
 const someoneElse = 'Someone else is accepting this suggestion.';
 const changedSincePreview = 'The page changed since you chose Accept. Choose Accept again.';
 // The page changed and the suggestion's text with it: Accept can't be chosen again.
@@ -346,10 +348,21 @@ export function createService({
       // The dialog's key names the suggestion, so a retry after a lost answer finds the first.
       const id = isKey(p.key) ? keyed(who.accountId, p.key) : randomUUID();
       const earlier = isKey(p.key) ? await store.get(id) : undefined;
+      // Changed since an earlier try, which arrived after all: say so, or the change would be lost.
+      const resent = (kept: Suggestion, place: unknown) => {
+        if (
+          kept.selected !== selected ||
+          kept.replacement !== replacement ||
+          kept.reason !== reason ||
+          kept.occurrence !== place
+        )
+          throw new UserError(alreadySent);
+        return { id, manual: kept.manual };
+      };
       if (earlier) {
         if (earlier.pageId !== who.pageId || earlier.proposer !== who.accountId)
           throw new UserError('The page changed while you were writing. Select the text again.');
-        return { id, manual: earlier.manual };
+        return resent(earlier, p.occurrence ?? 0);
       }
       const parsed = sizedParse(page);
       const { count, found, elsewhere: other, manual: unfound } = analyse(page, parsed, selected);
@@ -395,8 +408,9 @@ export function createService({
         (s) =>
           s.status === 'open' &&
           s.selected === selected &&
-          s.occurrence === (at ? occurrence : 0) &&
+          s.occurrence === occurrence &&
           s.replacement === replacement &&
+          s.reason === reason &&
           made - Date.parse(s.createdAt) < duplicateMs,
       );
       if (repeat) return { id: repeat.id, manual: repeat.manual };
@@ -411,7 +425,7 @@ export function createService({
         selected,
         before,
         after,
-        occurrence: at ? occurrence : 0,
+        occurrence,
         occurrenceCount: at ? found.length : 0,
         blockIndex: parsed && at ? blockOf(parsed.indexed, at) : 0,
         contextMatches: parsed && at ? twins(parsed, found, at).length : 0,
@@ -429,8 +443,8 @@ export function createService({
         expiresAt: openExpiry(made),
         rev: 1,
       };
-      await store.create(suggestion);
-      return { id: suggestion.id, manual };
+      const kept = await store.create(suggestion);
+      return kept ? resent(kept, occurrence) : { id, manual };
     },
 
     /**

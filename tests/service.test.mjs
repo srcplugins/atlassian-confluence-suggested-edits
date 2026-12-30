@@ -594,6 +594,152 @@ test("a retry with the dialog's key, however late, returns the first suggestion"
   assert.equal(a.storage.values().length, 2);
 });
 
+test("a retry with the dialog's key and anything changed is refused, and the first is kept", async () => {
+  const a = setup(
+    doc(
+      p(t('The quarterly report is due on Friday.')),
+      p(t('Send the quarterly report to finance.')),
+    ),
+  );
+  const key = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f';
+  const send = (changed = {}, selected = 'quarterly report') =>
+    a.call(viewer, 'submit', {
+      pageId,
+      selected,
+      payload: {
+        key,
+        count: 2,
+        occurrence: 1,
+        replacement: 'annual report',
+        reason: 'New name',
+        ...changed,
+      },
+    });
+  const first = await send();
+  const { id } = first.value;
+  const before = stored(a, id);
+  const refusal = {
+    ok: false,
+    error:
+      "An earlier version of this suggestion was already sent. To change it, withdraw it under Suggestions if it's still open, then suggest the edit again.",
+  };
+  for (const [name, changed, selected] of [
+    ['the replacement', { replacement: 'yearly report' }],
+    ['the reason', { reason: '' }],
+    ['the occurrence', { occurrence: 0 }],
+    ['the selection', { count: 1, occurrence: 0 }, 'due on Friday'],
+  ])
+    assert.deepEqual(await send(changed, selected), refusal, name);
+  assert.deepEqual(await send(), first, 'unchanged, it still returns the first');
+  assert.deepEqual(stored(a, id), before);
+  assert.equal(a.storage.values().length, 1);
+  // Decided meanwhile, with the page changed by it: the same two answers.
+  await a.accept(editor, pageId, id);
+  assert.deepEqual(await send(), first);
+  assert.deepEqual(await send({ replacement: 'yearly report' }), refusal);
+});
+
+test('a first try still being stored when its retry lands never overwrites it', async () => {
+  const key = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f';
+  const send = (a, replacement) =>
+    a.call(viewer, 'submit', {
+      pageId,
+      selected: 'due on Friday',
+      payload: { key, count: 1, occurrence: 0, replacement },
+    });
+  for (const [name, retry, answer] of [
+    ['changed', 'due on Tuesday', /^An earlier version of this suggestion was already sent/],
+    ['unchanged', 'due on Monday', null],
+  ]) {
+    const a = setup();
+    // The first try has found no suggestion under its key; before it writes, the retry is stored
+    // and accepted.
+    let first;
+    const entity = a.storage.kvs.entity;
+    let held = false;
+    a.storage.kvs.entity = (which) => {
+      const table = entity(which);
+      if (which !== 'suggestion' || held) return table;
+      return {
+        ...table,
+        async set(...args) {
+          held = true;
+          const second = await send(a, retry);
+          assert.equal(second.ok, true, second.error);
+          await a.accept(editor, pageId, second.value.id);
+          first = second.value.id;
+          return table.set(...args);
+        },
+      };
+    };
+    const late = await send(a, 'due on Monday');
+    assert.ok(first, name);
+    if (answer) assert.match(late.error, answer, name);
+    else assert.equal(late.value.id, first, name);
+    assert.equal(a.storage.values().length, 1, name);
+    assert.deepEqual(
+      [stored(a, first).status, stored(a, first).replacement],
+      ['accepted', retry],
+      name,
+    );
+  }
+});
+
+test('a submit whose write failed says so, unless it landed', async () => {
+  const payload = {
+    key: '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f',
+    count: 1,
+    occurrence: 0,
+    replacement: 'due on Monday',
+  };
+  for (const landed of [false, true]) {
+    const a = setup();
+    const entity = a.storage.kvs.entity;
+    a.storage.kvs.entity = (which) => {
+      const table = entity(which);
+      return which !== 'suggestion'
+        ? table
+        : {
+            ...table,
+            async set(...args) {
+              if (landed) await table.set(...args);
+              throw Error('private storage failure');
+            },
+          };
+    };
+    const r = await a.call(viewer, 'submit', { pageId, selected: 'due on Friday', payload });
+    assert.equal(r.ok, landed);
+    if (!landed) assert.equal(r.error, 'App storage is unavailable. Try again shortly.');
+    assert.equal(a.storage.values().length, landed ? 1 : 0);
+  }
+});
+
+test('a retry that chooses another place the app cannot change is refused too', async () => {
+  // The name as text, then in two mentions: both of those manual, told apart only by position.
+  const ana = { type: 'mention', attrs: { id: 'u1', text: '@Ana Diaz' } };
+  const a = setup(doc(p(t('Ana Diaz is away.')), p(ana, t(' approves.')), p(ana, t(' pays.'))));
+  const send = (occurrence, key) =>
+    a.call(viewer, 'submit', {
+      pageId,
+      selected: 'Ana Diaz',
+      payload: { key, count: 3, occurrence, replacement: 'Ana Ruiz' },
+    });
+  const key = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f';
+  const first = await send(1, key);
+  assert.equal(first.ok, true, first.error);
+  assert.deepEqual(await send(1, key), first);
+  assert.match(
+    (await send(2, key)).error,
+    /^An earlier version of this suggestion was already sent/,
+  );
+  // From another dialog, within the seconds a repeat returns the first: another suggestion.
+  assert.notEqual((await send(2)).value.id, first.value.id);
+  assert.deepEqual(
+    (await a.ok(editor, 'list', { pageId })).suggestions.map((s) => s.after).sort(),
+    [' approves.', ' pays.'],
+  );
+});
+
 test('a malformed body or version fails the read, never outdated or accepted', async () => {
   for (const broken of ['not json', JSON.stringify({ type: 'paragraph' })]) {
     const a = setup(broken);

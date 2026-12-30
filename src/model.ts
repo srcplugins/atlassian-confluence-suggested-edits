@@ -32,7 +32,10 @@ export interface Suggestion {
   selected: string;
   before: string;
   after: string;
-  /** The chosen occurrence (0-based) of `occurrenceCount`; both 0 for a manual suggestion. */
+  /**
+   * The chosen place (0-based) among those shown, the `occurrenceCount` the app found first; the
+   * count is 0 when it was none of those (a manual suggestion).
+   */
   occurrence: number;
   occurrenceCount: number;
   /**
