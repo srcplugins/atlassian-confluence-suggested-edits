@@ -6,6 +6,8 @@
 
 Readers can propose replacement wording on a published Confluence page. An editor reviews the change in context and can publish it as a new page version without retyping it.
 
+[Watch the demo](https://youtu.be/7b46DjC3Dy8) · [Atlassian Marketplace](https://marketplace.atlassian.com/apps/3627148502/suggested-edits-for-confluence) · [Website](https://srcplugins.com/plugins/atlassian/suggested-edits-for-confluence/)
+
 ## Features
 
 - **Suggest replacement text.** Select up to 500 characters, open **··· → Suggest an edit** in the selection toolbar and enter a single-line replacement of up to 2,000 characters. Leave it empty to suggest a deletion. You can add a reason of up to 500 characters. If the selected text appears more than once on the page, choose which one you mean, or select a few more words.
